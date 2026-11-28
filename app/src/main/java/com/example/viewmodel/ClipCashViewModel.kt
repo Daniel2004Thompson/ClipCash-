@@ -1103,13 +1103,13 @@ class ClipCashViewModel(
                 .onSuccess { status ->
                     repository.recordAdReward(
                         title = "Shorts Ad Break Bonus",
-                        subtitle = "Completed ad after 3 Shorts",
+                        subtitle = "Completed Shorts ad break",
                         coins = CoinRepository.POST_SHORTS_AD_COINS,
                         coinStatus = status
                     )
                     feedbackBanner.value = RewardFeedback(
                         title = "+${CoinRepository.POST_SHORTS_AD_COINS} Coins Earned!",
-                        subtitle = "Completed ad after 3 Shorts.",
+                        subtitle = "Completed Shorts ad break.",
                         coinsDelta = CoinRepository.POST_SHORTS_AD_COINS
                     )
                 }

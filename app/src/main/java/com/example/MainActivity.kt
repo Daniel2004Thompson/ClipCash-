@@ -75,6 +75,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.ads.findActivity
@@ -143,6 +144,9 @@ fun ClipCashRoot(
     viewModel: ClipCashViewModel = viewModel(factory = ClipCashViewModel.Factory)
 ) {
     val navController = rememberNavController()
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = navBackStackEntry?.destination?.route
+    var currentTab by rememberSaveable { mutableStateOf(MainTab.WATCH) }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
@@ -158,6 +162,25 @@ fun ClipCashRoot(
         while (uiState.coinStatus.cooldownSecondsRemaining(nowMs) > 0) {
             delay(1000L)
             nowMs = System.currentTimeMillis()
+        }
+    }
+
+    val shouldRunTimedAds = uiState.auth.session != null &&
+        (currentRoute == ROUTE_PLAYER || (currentRoute == ROUTE_MAIN && currentTab != MainTab.GAMES))
+
+    LaunchedEffect(shouldRunTimedAds, currentRoute, activity) {
+        if (shouldRunTimedAds) {
+            while (true) {
+                delay(1000L)
+                adManager.onTimedAdTick(
+                    activity = activity,
+                    onAdCompleted = {
+                        if (currentRoute == ROUTE_PLAYER) {
+                            viewModel.grantPostShortsAdCoins()
+                        }
+                    }
+                )
+            }
         }
     }
 
@@ -221,7 +244,6 @@ fun ClipCashRoot(
                     onClearMessages = viewModel::clearAuthMessages
                 )
             } else {
-                var currentTab by rememberSaveable { mutableStateOf(MainTab.WATCH) }
                 val readyQuestsCount = uiState.quests.count { it.isReadyToClaim }
 
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {

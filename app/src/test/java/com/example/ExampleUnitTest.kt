@@ -44,7 +44,8 @@ class ExampleUnitTest {
         assertTrue(AdManager.BANNER_TOUCH_WALL)
         assertEquals(3, AdManager.INTERSTITIAL_SHORTS_INTERVAL)
         assertEquals(2, AdManager.INTERSTITIAL_GAMES_INTERVAL)
-        assertEquals(60_000L, AdManager.INTERSTITIAL_MIN_GAP_MS)
+        assertEquals(20_000L, AdManager.INTERSTITIAL_MIN_GAP_MS)
+        assertEquals(20_000L, AdManager.INTERSTITIAL_AUTO_INTERVAL_MS)
         assertEquals(3_000L, AdManager.INTERSTITIAL_TOUCH_GUARD_MS)
     }
 
@@ -53,7 +54,7 @@ class ExampleUnitTest {
         assertEquals(10, CoinRepository.REWARD_COINS_PER_AD)
         assertEquals(30, CoinRepository.POST_SHORTS_AD_COINS)
         assertEquals(30, CoinRepository.POST_GAMES_AD_COINS)
-        assertEquals(30_000L, CoinRepository.REWARDED_COOLDOWN_MS)
+        assertEquals(20_000L, CoinRepository.REWARDED_COOLDOWN_MS)
         assertEquals(20, CoinRepository.DAILY_REWARDED_CAP)
 
         val initial = CoinRewardStatus(balance = 0, adsWatchedToday = 0, lastRewardedAtMs = 0L)
@@ -62,8 +63,8 @@ class ExampleUnitTest {
 
         val onCooldown = CoinRewardStatus(balance = 10, adsWatchedToday = 1, lastRewardedAtMs = 100_000L)
         assertFalse(onCooldown.canWatchRewardedAd(nowMs = 110_000L))
-        assertEquals(20, onCooldown.cooldownSecondsRemaining(nowMs = 110_000L))
-        assertTrue(onCooldown.canWatchRewardedAd(nowMs = 130_000L))
+        assertEquals(10, onCooldown.cooldownSecondsRemaining(nowMs = 110_000L))
+        assertTrue(onCooldown.canWatchRewardedAd(nowMs = 120_000L))
 
         val capped = CoinRewardStatus(balance = 200, adsWatchedToday = 20, lastRewardedAtMs = 100_000L)
         assertTrue(capped.isDailyCapReached())

@@ -73,12 +73,15 @@ class AdManager(
 
     private var loadedInterstitial: InterstitialAd? = null
     private var isLoadingInterstitial = false
+    private var retryInterstitialRunnable: Runnable? = null
     private var shortsWatchedSinceLastInterstitial = 0
     private var gameAttemptsSinceLastInterstitial = 0
     private var lastInterstitialShownAtMs = 0L
+    private var foregroundSessionStartedAtMs = 0L
 
     private var loadedRewarded: RewardedAd? = null
     private var isLoadingRewarded = false
+    private var retryRewardedRunnable: Runnable? = null
 
     fun initialize(context: Context, hasUserConsent: Boolean = true) {
         if (initStarted) return
@@ -125,14 +128,26 @@ class AdManager(
 
     fun setAppInForeground(inForeground: Boolean) {
         isAppInForeground = inForeground
-        if (inForeground && _isInitialized.value) {
+        if (inForeground) {
+            if (foregroundSessionStartedAtMs == 0L) {
+                foregroundSessionStartedAtMs = clock()
+            }
+            if (_isInitialized.value) {
+                runOnMain {
+                    if (loadedInterstitial == null && !isLoadingInterstitial) {
+                        preloadInterstitial()
+                    }
+                    if (loadedRewarded == null && !isLoadingRewarded) {
+                        preloadRewarded()
+                    }
+                }
+            }
+        } else {
             runOnMain {
-                if (loadedInterstitial == null && !isLoadingInterstitial) {
-                    preloadInterstitial()
-                }
-                if (loadedRewarded == null && !isLoadingRewarded) {
-                    preloadRewarded()
-                }
+                retryInterstitialRunnable?.let { mainHandler.removeCallbacks(it) }
+                retryInterstitialRunnable = null
+                retryRewardedRunnable?.let { mainHandler.removeCallbacks(it) }
+                retryRewardedRunnable = null
             }
         }
     }
@@ -141,11 +156,37 @@ class AdManager(
         lastUserTouchAtMs = timestampMs
     }
 
+    private fun scheduleInterstitialRetry() {
+        retryInterstitialRunnable?.let { mainHandler.removeCallbacks(it) }
+        val runnable = Runnable {
+            retryInterstitialRunnable = null
+            if (isAppInForeground) {
+                preloadInterstitial()
+            }
+        }
+        retryInterstitialRunnable = runnable
+        mainHandler.postDelayed(runnable, PRELOAD_RETRY_DELAY_MS)
+    }
+
+    private fun scheduleRewardedRetry() {
+        retryRewardedRunnable?.let { mainHandler.removeCallbacks(it) }
+        val runnable = Runnable {
+            retryRewardedRunnable = null
+            if (isAppInForeground) {
+                preloadRewarded()
+            }
+        }
+        retryRewardedRunnable = runnable
+        mainHandler.postDelayed(runnable, PRELOAD_RETRY_DELAY_MS)
+    }
+
     fun preloadInterstitial() {
         runOnMain {
             if (!_isInitialized.value && !UnityAds.isInitialized) return@runOnMain
             if (loadedInterstitial != null || isLoadingInterstitial) return@runOnMain
 
+            retryInterstitialRunnable?.let { mainHandler.removeCallbacks(it) }
+            retryInterstitialRunnable = null
             isLoadingInterstitial = true
             runCatching {
                 val request = LoadConfiguration.Builder(INTERSTITIAL_PLACEMENT_ID).build()
@@ -172,6 +213,9 @@ class AdManager(
                                     TAG,
                                     "Interstitial load failed (${error?.code}): ${error?.message ?: "no fill"}"
                                 )
+                                if (isAppInForeground) {
+                                    scheduleInterstitialRetry()
+                                }
                             }
                         }
                     }
@@ -181,6 +225,9 @@ class AdManager(
                 loadedInterstitial = null
                 _isInterstitialLoaded.value = false
                 Log.w(TAG, "Interstitial load threw exception", throwable)
+                if (isAppInForeground) {
+                    scheduleInterstitialRetry()
+                }
             }
         }
     }
@@ -190,6 +237,8 @@ class AdManager(
             if (!_isInitialized.value && !UnityAds.isInitialized) return@runOnMain
             if (loadedRewarded != null || isLoadingRewarded) return@runOnMain
 
+            retryRewardedRunnable?.let { mainHandler.removeCallbacks(it) }
+            retryRewardedRunnable = null
             isLoadingRewarded = true
             runCatching {
                 val request = LoadConfiguration.Builder(REWARDED_PLACEMENT_ID).build()
@@ -216,6 +265,9 @@ class AdManager(
                                     TAG,
                                     "Rewarded load failed (${error?.code}): ${error?.message ?: "no fill"}"
                                 )
+                                if (isAppInForeground) {
+                                    scheduleRewardedRetry()
+                                }
                             }
                         }
                     }
@@ -225,6 +277,9 @@ class AdManager(
                 loadedRewarded = null
                 _isRewardedLoaded.value = false
                 Log.w(TAG, "Rewarded load threw exception", throwable)
+                if (isAppInForeground) {
+                    scheduleRewardedRetry()
+                }
             }
         }
     }
@@ -338,6 +393,65 @@ class AdManager(
         }
     }
 
+    /**
+     * Checks whether [INTERSTITIAL_AUTO_INTERVAL_MS] (20 seconds) has elapsed since the last
+     * interstitial/foreground anchor outside of active games, and shows a preloaded interstitial.
+     */
+    fun onTimedAdTick(
+        activity: Activity?,
+        onAdCompleted: () -> Unit = {},
+        onDone: () -> Unit = {}
+    ) {
+        runOnMain {
+            val nowMs = clock()
+            if (activity == null || activity.isFinishing || activity.isDestroyed) {
+                onDone()
+                return@runOnMain
+            }
+            if (!isAppInForeground || isShowingFullscreenAd) {
+                onDone()
+                return@runOnMain
+            }
+            if (foregroundSessionStartedAtMs == 0L) {
+                foregroundSessionStartedAtMs = nowMs
+                if (loadedInterstitial == null) preloadInterstitial()
+                onDone()
+                return@runOnMain
+            }
+            val anchorMs = maxOf(lastInterstitialShownAtMs, foregroundSessionStartedAtMs)
+            if (nowMs - anchorMs < INTERSTITIAL_AUTO_INTERVAL_MS) {
+                if (loadedInterstitial == null) preloadInterstitial()
+                onDone()
+                return@runOnMain
+            }
+            if (lastUserTouchAtMs > 0L && nowMs - lastUserTouchAtMs < INTERSTITIAL_TOUCH_GUARD_MS) {
+                if (loadedInterstitial == null) preloadInterstitial()
+                onDone()
+                return@runOnMain
+            }
+
+            val ad = loadedInterstitial
+            if (ad == null) {
+                preloadInterstitial()
+                onDone()
+                return@runOnMain
+            }
+
+            loadedInterstitial = null
+            _isInterstitialLoaded.value = false
+            isShowingFullscreenAd = true
+            shortsWatchedSinceLastInterstitial = 0
+            lastInterstitialShownAtMs = nowMs
+
+            showLoadedInterstitial(
+                activity = activity,
+                ad = ad,
+                onAdCompleted = onAdCompleted,
+                onDone = onDone
+            )
+        }
+    }
+
     private fun showLoadedInterstitial(
         activity: Activity,
         ad: InterstitialAd,
@@ -349,6 +463,7 @@ class AdManager(
             if (!finished) {
                 finished = true
                 isShowingFullscreenAd = false
+                lastInterstitialShownAtMs = clock()
                 preloadInterstitial()
                 onDone()
             }
@@ -415,6 +530,7 @@ class AdManager(
                 if (!finished) {
                     finished = true
                     isShowingFullscreenAd = false
+                    lastInterstitialShownAtMs = clock()
                     preloadRewarded()
                     onCompleted()
                 }
@@ -424,6 +540,7 @@ class AdManager(
                 if (!finished) {
                     finished = true
                     isShowingFullscreenAd = false
+                    lastInterstitialShownAtMs = clock()
                     preloadRewarded()
                     onNotCompleted(reason)
                 }
@@ -622,8 +739,10 @@ class AdManager(
         const val BANNER_HEIGHT_DP = 50
         const val INTERSTITIAL_SHORTS_INTERVAL = 3
         const val INTERSTITIAL_GAMES_INTERVAL = 2
-        const val INTERSTITIAL_MIN_GAP_MS = 60_000L
+        const val INTERSTITIAL_MIN_GAP_MS = 20_000L
+        const val INTERSTITIAL_AUTO_INTERVAL_MS = 20_000L
         const val INTERSTITIAL_TOUCH_GUARD_MS = 3_000L
+        private const val PRELOAD_RETRY_DELAY_MS = 5_000L
     }
 }
 

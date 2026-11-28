@@ -83,7 +83,7 @@ interface CoinRepository {
         const val REWARD_COINS_PER_AD = 10
         const val POST_SHORTS_AD_COINS = 30
         const val POST_GAMES_AD_COINS = 30
-        const val REWARDED_COOLDOWN_MS = 30_000L
+        const val REWARDED_COOLDOWN_MS = 20_000L
         const val DAILY_REWARDED_CAP = 20
     }
 }
