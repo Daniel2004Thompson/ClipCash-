@@ -46,14 +46,19 @@ class ExampleUnitTest {
         assertEquals(2, AdManager.INTERSTITIAL_GAMES_INTERVAL)
         assertEquals(20_000L, AdManager.INTERSTITIAL_MIN_GAP_MS)
         assertEquals(20_000L, AdManager.INTERSTITIAL_AUTO_INTERVAL_MS)
+        assertEquals(60_000L, AdManager.ONE_MINUTE_OFFER_INTERVAL_MS)
+        assertEquals(3, AdManager.BUNDLE_ADS_REQUIRED)
         assertEquals(3_000L, AdManager.INTERSTITIAL_TOUCH_GUARD_MS)
     }
 
     @Test
     fun coinRewardStatus_enforcesCooldownAndDailyCap() {
         assertEquals(10, CoinRepository.REWARD_COINS_PER_AD)
-        assertEquals(30, CoinRepository.POST_SHORTS_AD_COINS)
-        assertEquals(30, CoinRepository.POST_GAMES_AD_COINS)
+        assertEquals(10, CoinRepository.TIMED_AD_COINS)
+        assertEquals(10, CoinRepository.POST_SHORTS_AD_COINS)
+        assertEquals(10, CoinRepository.POST_GAMES_AD_COINS)
+        assertEquals(40, CoinRepository.BUNDLE_3_ADS_COINS)
+        assertEquals(3, CoinRepository.BUNDLE_3_ADS_COUNT)
         assertEquals(20_000L, CoinRepository.REWARDED_COOLDOWN_MS)
         assertEquals(20, CoinRepository.DAILY_REWARDED_CAP)
 

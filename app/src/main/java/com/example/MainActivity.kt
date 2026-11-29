@@ -53,9 +53,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -78,8 +80,12 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.ads.AdManager
 import com.example.ads.findActivity
+import com.example.data.CoinRepository
+import com.example.data.NetworkMonitor
 import com.example.model.ClipCatalog
+import com.example.ui.components.BonusAdsOfferDialog
 import com.example.ui.components.ClipCashTopBar
 import com.example.ui.components.RewardToastBanner
 import com.example.ui.screens.AuthScreen
@@ -99,6 +105,7 @@ import com.example.ui.theme.DarkTextMuted
 import com.example.ui.theme.InkNavy
 import com.example.viewmodel.ClipCashViewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 const val ROUTE_SPLASH = "splash"
 const val ROUTE_MAIN = "main"
@@ -153,9 +160,29 @@ fun ClipCashRoot(
     val activity = remember(context) { context.findActivity() }
     val adManager = remember(context) { (context.applicationContext as ClipCashApp).adManager }
     val isRewardedAdLoaded by adManager.isRewardedLoaded.collectAsStateWithLifecycle()
+    val isShowingFullscreenAd by adManager.isShowingFullscreenAdState.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
 
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val rewardedCooldownSeconds = uiState.coinStatus.cooldownSecondsRemaining(nowMs)
+
+    var showBonusOfferDialog by rememberSaveable { mutableStateOf(false) }
+    var bonusAdsCompleted by rememberSaveable { mutableIntStateOf(0) }
+    var isRunningBonusBundle by remember { mutableStateOf(false) }
+    var bonusBundleStatus by remember { mutableStateOf<String?>(null) }
+    var bonusBundleError by remember { mutableStateOf<String?>(null) }
+    var lastBonusOfferAnchorMs by rememberSaveable { mutableLongStateOf(0L) }
+
+    LaunchedEffect(uiState.auth.session?.userId) {
+        if (uiState.auth.session == null) {
+            showBonusOfferDialog = false
+            bonusAdsCompleted = 0
+            isRunningBonusBundle = false
+            bonusBundleStatus = null
+            bonusBundleError = null
+            lastBonusOfferAnchorMs = 0L
+        }
+    }
 
     LaunchedEffect(uiState.coinStatus.lastRewardedAtMs) {
         nowMs = System.currentTimeMillis()
@@ -166,6 +193,8 @@ fun ClipCashRoot(
     }
 
     val shouldRunTimedAds = uiState.auth.session != null &&
+        !showBonusOfferDialog &&
+        !isRunningBonusBundle &&
         (currentRoute == ROUTE_PLAYER || (currentRoute == ROUTE_MAIN && currentTab != MainTab.GAMES))
 
     LaunchedEffect(shouldRunTimedAds, currentRoute, activity) {
@@ -177,9 +206,34 @@ fun ClipCashRoot(
                     onAdCompleted = {
                         if (currentRoute == ROUTE_PLAYER) {
                             viewModel.grantPostShortsAdCoins()
+                        } else {
+                            viewModel.grantTimedAdCoins()
                         }
                     }
                 )
+            }
+        }
+    }
+
+    val canRunOfferTimer = uiState.auth.session != null &&
+        (currentRoute == ROUTE_MAIN || currentRoute == ROUTE_PLAYER)
+
+    LaunchedEffect(canRunOfferTimer, showBonusOfferDialog) {
+        if (!canRunOfferTimer || showBonusOfferDialog) return@LaunchedEffect
+        if (lastBonusOfferAnchorMs == 0L) {
+            lastBonusOfferAnchorMs = System.currentTimeMillis()
+        }
+        while (true) {
+            delay(1000L)
+            val elapsed = System.currentTimeMillis() - lastBonusOfferAnchorMs
+            if (elapsed >= AdManager.ONE_MINUTE_OFFER_INTERVAL_MS && !isShowingFullscreenAd) {
+                bonusAdsCompleted = 0
+                bonusBundleStatus = null
+                bonusBundleError = null
+                isRunningBonusBundle = false
+                lastBonusOfferAnchorMs = System.currentTimeMillis()
+                showBonusOfferDialog = true
+                break
             }
         }
     }
@@ -547,6 +601,71 @@ fun ClipCashRoot(
                 }
             )
         }
+    }
+
+    fun launchNextBonusAd(currentCompleted: Int) {
+        if (!uiState.isOnline) {
+            isRunningBonusBundle = false
+            bonusBundleStatus = null
+            bonusBundleError = NetworkMonitor.OFFLINE_ERROR_MESSAGE
+            return
+        }
+        isRunningBonusBundle = true
+        bonusBundleError = null
+        bonusBundleStatus = "Loading ad ${currentCompleted + 1} of ${AdManager.BUNDLE_ADS_REQUIRED}..."
+        adManager.showNextBundleAd(
+            activity = activity,
+            onCompleted = {
+                val nextCount = currentCompleted + 1
+                bonusAdsCompleted = nextCount
+                if (nextCount >= AdManager.BUNDLE_ADS_REQUIRED) {
+                    isRunningBonusBundle = false
+                    bonusBundleStatus = null
+                    bonusBundleError = null
+                    showBonusOfferDialog = false
+                    lastBonusOfferAnchorMs = System.currentTimeMillis()
+                    adManager.resetAutoAdTimer()
+                    viewModel.grantThreeAdsBundleBonusCoins()
+                } else {
+                    bonusBundleStatus = "Ad $nextCount of ${AdManager.BUNDLE_ADS_REQUIRED} complete! Starting next ad..."
+                    scope.launch {
+                        delay(450L)
+                        if (showBonusOfferDialog) {
+                            launchNextBonusAd(nextCount)
+                        }
+                    }
+                }
+            },
+            onFailed = { reason ->
+                isRunningBonusBundle = false
+                bonusBundleStatus = null
+                bonusBundleError = reason
+            }
+        )
+    }
+
+    if (showBonusOfferDialog && uiState.auth.session != null) {
+        BonusAdsOfferDialog(
+            adsCompleted = bonusAdsCompleted,
+            totalAdsRequired = CoinRepository.BUNDLE_3_ADS_COUNT,
+            bonusCoins = CoinRepository.BUNDLE_3_ADS_COINS,
+            isRunning = isRunningBonusBundle,
+            statusMessage = bonusBundleStatus,
+            errorMessage = bonusBundleError,
+            onWatchAdsClick = {
+                launchNextBonusAd(bonusAdsCompleted)
+            },
+            onDismiss = {
+                if (!isRunningBonusBundle) {
+                    showBonusOfferDialog = false
+                    bonusAdsCompleted = 0
+                    bonusBundleStatus = null
+                    bonusBundleError = null
+                    lastBonusOfferAnchorMs = System.currentTimeMillis()
+                    adManager.resetAutoAdTimer()
+                }
+            }
+        )
     }
 }
 

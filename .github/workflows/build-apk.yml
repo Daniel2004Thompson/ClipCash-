@@ -1,5 +1,5 @@
 name: Build Debug APK
-run-name: Build Debug APK v8.0.0 (${{ github.ref_name }})
+run-name: Build Debug APK v9.0.0 (${{ github.ref_name }})
 
 on:
   push:

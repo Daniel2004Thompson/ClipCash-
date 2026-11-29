@@ -68,8 +68,15 @@ class AdManager(
     @Volatile
     private var lastUserTouchAtMs = 0L
 
+    private val _isShowingFullscreenAd = MutableStateFlow(false)
+    val isShowingFullscreenAdState: StateFlow<Boolean> = _isShowingFullscreenAd.asStateFlow()
+
     @Volatile
     private var isShowingFullscreenAd = false
+        set(value) {
+            field = value
+            _isShowingFullscreenAd.value = value
+        }
 
     private var loadedInterstitial: InterstitialAd? = null
     private var isLoadingInterstitial = false
@@ -154,6 +161,10 @@ class AdManager(
 
     fun recordUserTouch(timestampMs: Long = clock()) {
         lastUserTouchAtMs = timestampMs
+    }
+
+    fun resetAutoAdTimer(timestampMs: Long = clock()) {
+        lastInterstitialShownAtMs = timestampMs
     }
 
     private fun scheduleInterstitialRetry() {
@@ -478,7 +489,7 @@ class AdManager(
 
                 override fun onCompleted(ad: InterstitialAd, state: ShowFinishState) {
                     runOnMain {
-                        if (state == ShowFinishState.COMPLETED) {
+                        if (state == ShowFinishState.COMPLETED || state == ShowFinishState.SKIPPED) {
                             onAdCompleted()
                         }
                         finishOnce()
@@ -493,6 +504,155 @@ class AdManager(
         }.onFailure { throwable ->
             Log.w(TAG, "Interstitial show threw exception", throwable)
             finishOnce()
+        }
+    }
+
+    /**
+     * Plays one ad for the 3-ad 40-coin offer popup, waiting briefly if an ad is still loading
+     * so sequential back-to-back ads (1/3 -> 2/3 -> 3/3) run smoothly.
+     */
+    fun showNextBundleAd(
+        activity: Activity?,
+        waitAttempt: Int = 0,
+        onCompleted: () -> Unit,
+        onFailed: (String) -> Unit
+    ) {
+        runOnMain {
+            if (activity == null || activity.isFinishing || activity.isDestroyed) {
+                onFailed("Unable to open ad right now.")
+                return@runOnMain
+            }
+            if (!isAppInForeground || isShowingFullscreenAd) {
+                onFailed("Another ad is currently active.")
+                return@runOnMain
+            }
+
+            val rewarded = loadedRewarded
+            if (rewarded != null) {
+                loadedRewarded = null
+                _isRewardedLoaded.value = false
+                isShowingFullscreenAd = true
+
+                var finished = false
+                fun finishSuccess() {
+                    if (!finished) {
+                        finished = true
+                        isShowingFullscreenAd = false
+                        lastInterstitialShownAtMs = clock()
+                        preloadRewarded()
+                        onCompleted()
+                    }
+                }
+
+                fun finishError(reason: String) {
+                    if (!finished) {
+                        finished = true
+                        isShowingFullscreenAd = false
+                        lastInterstitialShownAtMs = clock()
+                        preloadRewarded()
+                        onFailed(reason)
+                    }
+                }
+
+                runCatching {
+                    val showConfig = ShowConfiguration.Builder().build()
+                    rewarded.show(activity, showConfig, object : RewardedShowListener {
+                        override fun onStarted(ad: RewardedAd) = Unit
+                        override fun onClicked(ad: RewardedAd) = Unit
+                        override fun onRewarded(ad: RewardedAd) = Unit
+
+                        override fun onCompleted(ad: RewardedAd, state: ShowFinishState) {
+                            runOnMain {
+                                if (state == ShowFinishState.COMPLETED) {
+                                    finishSuccess()
+                                } else {
+                                    finishError("Ad was skipped. Watch the full ad to count toward the 40-coin bonus.")
+                                }
+                            }
+                        }
+
+                        override fun onFailed(ad: RewardedAd, error: UnityAdsError) {
+                            Log.w(TAG, "Bundle rewarded show failed (${error.code}): ${error.message}")
+                            runOnMain {
+                                finishError("Ad could not finish playing. Tap Watch to continue.")
+                            }
+                        }
+                    })
+                }.onFailure { throwable ->
+                    Log.w(TAG, "Bundle rewarded show threw exception", throwable)
+                    finishError("Ad is unavailable right now. Please try again.")
+                }
+                return@runOnMain
+            }
+
+            val interstitial = loadedInterstitial
+            if (interstitial != null) {
+                loadedInterstitial = null
+                _isInterstitialLoaded.value = false
+                isShowingFullscreenAd = true
+
+                var finished = false
+                fun finishSuccess() {
+                    if (!finished) {
+                        finished = true
+                        isShowingFullscreenAd = false
+                        lastInterstitialShownAtMs = clock()
+                        preloadInterstitial()
+                        onCompleted()
+                    }
+                }
+
+                fun finishError(reason: String) {
+                    if (!finished) {
+                        finished = true
+                        isShowingFullscreenAd = false
+                        lastInterstitialShownAtMs = clock()
+                        preloadInterstitial()
+                        onFailed(reason)
+                    }
+                }
+
+                runCatching {
+                    val showConfig = ShowConfiguration.Builder().build()
+                    interstitial.show(activity, showConfig, object : InterstitialShowListener {
+                        override fun onStarted(ad: InterstitialAd) = Unit
+                        override fun onClicked(ad: InterstitialAd) = Unit
+
+                        override fun onCompleted(ad: InterstitialAd, state: ShowFinishState) {
+                            runOnMain {
+                                finishSuccess()
+                            }
+                        }
+
+                        override fun onFailed(ad: InterstitialAd, error: UnityAdsError) {
+                            Log.w(TAG, "Bundle interstitial show failed (${error.code}): ${error.message}")
+                            runOnMain {
+                                finishError("Ad could not finish playing. Tap Watch to continue.")
+                            }
+                        }
+                    })
+                }.onFailure { throwable ->
+                    Log.w(TAG, "Bundle interstitial show threw exception", throwable)
+                    finishError("Ad is unavailable right now. Please try again.")
+                }
+                return@runOnMain
+            }
+
+            // Neither ad is ready yet: trigger preloads and wait up to ~8s before reporting unavailable.
+            preloadRewarded()
+            preloadInterstitial()
+            if (waitAttempt < BUNDLE_LOAD_MAX_WAIT_STEPS) {
+                mainHandler.postDelayed({
+                    showNextBundleAd(
+                        activity = activity,
+                        waitAttempt = waitAttempt + 1,
+                        onCompleted = onCompleted,
+                        onFailed = onFailed
+                    )
+                }, BUNDLE_LOAD_POLL_MS)
+            } else {
+                onFailed("Ad is taking longer to load. Tap Watch to try again.")
+            }
         }
     }
 
@@ -741,8 +901,12 @@ class AdManager(
         const val INTERSTITIAL_GAMES_INTERVAL = 2
         const val INTERSTITIAL_MIN_GAP_MS = 20_000L
         const val INTERSTITIAL_AUTO_INTERVAL_MS = 20_000L
+        const val ONE_MINUTE_OFFER_INTERVAL_MS = 60_000L
+        const val BUNDLE_ADS_REQUIRED = 3
         const val INTERSTITIAL_TOUCH_GUARD_MS = 3_000L
         private const val PRELOAD_RETRY_DELAY_MS = 5_000L
+        private const val BUNDLE_LOAD_POLL_MS = 500L
+        private const val BUNDLE_LOAD_MAX_WAIT_STEPS = 16
     }
 }
 

@@ -1097,6 +1097,28 @@ class ClipCashViewModel(
         }
     }
 
+    fun grantTimedAdCoins() {
+        viewModelScope.launch {
+            coinRepository.grantInterstitialBreakCoins(CoinRepository.TIMED_AD_COINS)
+                .onSuccess { status ->
+                    repository.recordAdReward(
+                        title = "Ad Break Bonus",
+                        subtitle = "Watched 20s ad break",
+                        coins = CoinRepository.TIMED_AD_COINS,
+                        coinStatus = status
+                    )
+                    feedbackBanner.value = RewardFeedback(
+                        title = "+${CoinRepository.TIMED_AD_COINS} Coins Earned!",
+                        subtitle = "Thanks for watching the ad break.",
+                        coinsDelta = CoinRepository.TIMED_AD_COINS
+                    )
+                }
+                .onFailure { err ->
+                    errorMessage.value = err.message ?: "Unable to credit coins right now."
+                }
+        }
+    }
+
     fun grantPostShortsAdCoins() {
         viewModelScope.launch {
             coinRepository.grantInterstitialBreakCoins(CoinRepository.POST_SHORTS_AD_COINS)
@@ -1133,6 +1155,28 @@ class ClipCashViewModel(
                         title = "+${CoinRepository.POST_GAMES_AD_COINS} Coins Earned!",
                         subtitle = "Completed ad after 2 game attempts.",
                         coinsDelta = CoinRepository.POST_GAMES_AD_COINS
+                    )
+                }
+                .onFailure { err ->
+                    errorMessage.value = err.message ?: "Unable to credit coins right now."
+                }
+        }
+    }
+
+    fun grantThreeAdsBundleBonusCoins() {
+        viewModelScope.launch {
+            coinRepository.grantInterstitialBreakCoins(CoinRepository.BUNDLE_3_ADS_COINS)
+                .onSuccess { status ->
+                    repository.recordAdReward(
+                        title = "3-Ad Bonus Offer",
+                        subtitle = "Watched 3 bonus ads for +40 coins",
+                        coins = CoinRepository.BUNDLE_3_ADS_COINS,
+                        coinStatus = status
+                    )
+                    feedbackBanner.value = RewardFeedback(
+                        title = "+${CoinRepository.BUNDLE_3_ADS_COINS} Coins Earned!",
+                        subtitle = "Completed all 3 bonus ads.",
+                        coinsDelta = CoinRepository.BUNDLE_3_ADS_COINS
                     )
                 }
                 .onFailure { err ->

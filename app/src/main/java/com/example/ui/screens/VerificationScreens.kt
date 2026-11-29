@@ -1,6 +1,11 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -592,7 +597,7 @@ fun ChangeEmailScreen(
             },
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(12.dp)
+                .padding(start = 12.dp, top = 40.dp)
                 .size(48.dp)
                 .clip(CircleShape)
                 .background(Color.White.copy(alpha = 0.2f))
@@ -622,10 +627,6 @@ fun ChangeEmailScreen(
                     .size(96.dp)
                     .clip(RoundedCornerShape(24.dp))
             )
-
-            Spacer(Modifier.height(12.dp))
-
-            NetworkStatusPill(isOnline = state.isOnline)
 
             if (!state.isOnline || state.errorMessage == NetworkMonitor.OFFLINE_ERROR_MESSAGE) {
                 Spacer(Modifier.height(12.dp))
@@ -812,6 +813,11 @@ fun ChangeEmailScreen(
                 }
             }
         }
+
+        NetworkStatusBanner(
+            isOnline = state.isOnline,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
     }
 }
 
@@ -836,6 +842,69 @@ fun AuthStatusBanners(
                 color = CashEmerald,
                 modifier = Modifier.padding(12.dp)
             )
+        }
+    }
+}
+
+@Composable
+fun NetworkStatusBanner(
+    isOnline: Boolean,
+    modifier: Modifier = Modifier
+) {
+    var hasGoneOffline by remember { mutableStateOf(!isOnline) }
+    var showBackOnline by remember { mutableStateOf(false) }
+
+    // Only show "Back online" for 2 seconds when recovering from an offline state.
+    LaunchedEffect(isOnline) {
+        if (!isOnline) {
+            hasGoneOffline = true
+            showBackOnline = false
+        } else if (hasGoneOffline) {
+            showBackOnline = true
+            delay(2000L)
+            showBackOnline = false
+            hasGoneOffline = false
+        }
+    }
+
+    val bannerColor = if (!isOnline) Color(0xFFB91C1C) else Color(0xFF15803D)
+    val bannerText = if (!isOnline) "No internet connection" else "Back online"
+    val bannerIcon = if (!isOnline) Icons.Filled.WifiOff else Icons.Filled.Wifi
+
+    AnimatedVisibility(
+        visible = !isOnline || showBackOnline,
+        enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
+        exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Surface(
+            color = bannerColor,
+            shape = RoundedCornerShape(0.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("network_status_banner")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    imageVector = bannerIcon,
+                    contentDescription = bannerText,
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(Modifier.size(8.dp))
+                Text(
+                    text = bannerText,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = Color.White,
+                    maxLines = 1
+                )
+            }
         }
     }
 }

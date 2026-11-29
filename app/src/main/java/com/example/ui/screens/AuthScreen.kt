@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -51,7 +52,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -75,6 +75,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.NetworkMonitor
@@ -82,14 +83,12 @@ import com.example.model.ClipCatalog
 import com.example.model.NationalityOption
 import androidx.compose.foundation.BorderStroke
 import com.example.ui.theme.BrightCyanBlue
-import com.example.ui.theme.DarkBorder
-import com.example.ui.theme.DarkMidnight
-import com.example.ui.theme.DarkNavBar
 import com.example.ui.theme.DeepEmerald
 import com.example.ui.theme.DeepRoyalBlue
 import com.example.ui.theme.ElectricBlue
 import com.example.viewmodel.AuthStage
 import com.example.viewmodel.AuthUiState
+import java.util.Locale
 
 @Composable
 fun AuthScreen(
@@ -110,7 +109,7 @@ fun AuthScreen(
     val isSignUpMode = authState.stage == AuthStage.SIGN_UP
     var fullName by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
-    var selectedNationality by remember { mutableStateOf(ClipCatalog.nationalities.first()) }
+    var selectedNationality by remember { mutableStateOf(defaultNationalityForDeviceLocale()) }
     var showNationalityPicker by remember { mutableStateOf(false) }
     var phoneNumber by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
@@ -118,7 +117,9 @@ fun AuthScreen(
     var confirmPassword by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var confirmPasswordVisible by remember { mutableStateOf(false) }
+    var signUpAttempted by remember(authState.stage) { mutableStateOf(false) }
 
+    val isPasswordInvalid = isSignUpMode && (password.isNotEmpty() || signUpAttempted) && password.length < 6
     val passwordsMismatch = isSignUpMode && confirmPassword.isNotEmpty() && confirmPassword != password
 
     Box(
@@ -174,10 +175,6 @@ fun AuthScreen(
                 color = Color.White.copy(alpha = 0.88f),
                 textAlign = TextAlign.Center
             )
-
-            Spacer(Modifier.height(12.dp))
-
-            NetworkStatusPill(isOnline = authState.isOnline)
 
             if (!authState.isOnline || authState.errorMessage == NetworkMonitor.OFFLINE_ERROR_MESSAGE) {
                 Spacer(Modifier.height(14.dp))
@@ -326,27 +323,57 @@ fun AuthScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("auth_nationality_input")
-                                .clickable { showNationalityPicker = true }
+                                .padding(top = 6.dp)
                         ) {
-                            OutlinedTextField(
-                                value = selectedNationality.displayLabel,
-                                onValueChange = {},
-                                readOnly = true,
-                                enabled = false,
-                                label = { Text("Nationality") },
-                                leadingIcon = { Icon(Icons.Filled.Public, contentDescription = null) },
-                                trailingIcon = { Icon(Icons.Filled.ArrowDropDown, contentDescription = "Select nationality") },
-                                singleLine = true,
+                            Surface(
                                 shape = RoundedCornerShape(16.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    disabledTextColor = MaterialTheme.colorScheme.onSurface,
-                                    disabledBorderColor = MaterialTheme.colorScheme.outline,
-                                    disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    disabledLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    disabledTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                ),
-                                modifier = Modifier.fillMaxWidth()
+                                color = Color.Transparent,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 56.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .testTag("auth_nationality_input")
+                                    .clickable { showNationalityPicker = true }
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Public,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = selectedNationality.displayLabel,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Filled.ArrowDropDown,
+                                        contentDescription = "Select nationality",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            Text(
+                                text = "Nationality",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                modifier = Modifier
+                                    .padding(start = 12.dp)
+                                    .offset(y = (-8).dp)
+                                    .background(MaterialTheme.colorScheme.surface)
+                                    .padding(horizontal = 4.dp)
                             )
                         }
 
@@ -403,7 +430,7 @@ fun AuthScreen(
                             password = it
                             onClearMessages()
                         },
-                        label = { Text("Password (6+ characters)") },
+                        label = { Text("Password", maxLines = 1) },
                         leadingIcon = { Icon(Icons.Filled.Lock, contentDescription = null) },
                         trailingIcon = {
                             IconButton(onClick = { passwordVisible = !passwordVisible }) {
@@ -412,6 +439,12 @@ fun AuthScreen(
                                     contentDescription = if (passwordVisible) "Hide password" else "Show password"
                                 )
                             }
+                        },
+                        isError = isPasswordInvalid,
+                        supportingText = if (isSignUpMode) {
+                            { Text("At least 6 characters") }
+                        } else {
+                            null
                         },
                         visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                         singleLine = true,
@@ -461,6 +494,7 @@ fun AuthScreen(
                             ),
                             keyboardActions = KeyboardActions(
                                 onDone = {
+                                    signUpAttempted = true
                                     onSignUp(
                                         fullName,
                                         username,
@@ -507,6 +541,7 @@ fun AuthScreen(
                     Button(
                         onClick = {
                             if (isSignUpMode) {
+                                signUpAttempted = true
                                 onSignUp(
                                     fullName,
                                     username,
@@ -573,6 +608,11 @@ fun AuthScreen(
                 }
             }
         }
+
+        NetworkStatusBanner(
+            isOnline = authState.isOnline,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
     }
 
     if (showNationalityPicker) {
@@ -675,4 +715,11 @@ private fun NationalityPickerDialog(
             }
         }
     )
+}
+
+private fun defaultNationalityForDeviceLocale(): NationalityOption {
+    val countryCode = Locale.getDefault().country
+    return ClipCatalog.nationalities.firstOrNull {
+        it.isoCode.equals(countryCode, ignoreCase = true)
+    } ?: ClipCatalog.nationalities.first { it.isoCode == "US" }
 }
