@@ -60,6 +60,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -103,6 +104,7 @@ import com.example.ui.theme.DarkMidnight
 import com.example.ui.theme.DarkNavBar
 import com.example.ui.theme.DarkTextMuted
 import com.example.ui.theme.InkNavy
+import com.example.viewmodel.AuthStage
 import com.example.viewmodel.ClipCashViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -172,6 +174,25 @@ fun ClipCashRoot(
     var bonusBundleStatus by remember { mutableStateOf<String?>(null) }
     var bonusBundleError by remember { mutableStateOf<String?>(null) }
     var lastBonusOfferAnchorMs by rememberSaveable { mutableLongStateOf(0L) }
+
+    // Initialize Unity Ads after the first UI frame renders so app startup is instantaneous.
+    LaunchedEffect(adManager, context) {
+        withFrameNanos { }
+        delay(300L)
+        adManager.initialize(context.applicationContext, hasUserConsent = true)
+    }
+
+    // If the OS recreated the process while checking email for a verification code, return directly to verification.
+    LaunchedEffect(uiState.auth.stage, currentRoute) {
+        val isPendingVerification = uiState.auth.stage == AuthStage.VERIFY_SIGN_IN ||
+            uiState.auth.stage == AuthStage.VERIFY_SIGN_UP ||
+            uiState.auth.stage == AuthStage.VERIFY_RESET_PASSWORD
+        if (currentRoute == ROUTE_SPLASH && isPendingVerification) {
+            navController.navigate(ROUTE_MAIN) {
+                popUpTo(ROUTE_SPLASH) { inclusive = true }
+            }
+        }
+    }
 
     LaunchedEffect(uiState.auth.session?.userId) {
         if (uiState.auth.session == null) {

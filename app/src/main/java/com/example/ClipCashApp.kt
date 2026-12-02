@@ -13,8 +13,5 @@ class ClipCashApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        runCatching {
-            adManager.initialize(this, hasUserConsent = true)
-        }
     }
 }

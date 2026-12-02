@@ -175,6 +175,20 @@ class ClipCashViewModel(
             }
         }
         viewModelScope.launch {
+            val pending = repository.getPendingVerification()
+            if (pending != null && authStage.value == AuthStage.SIGN_IN && lastSyncedUserId == null) {
+                val restoredStage = runCatching { AuthStage.valueOf(pending.stageName) }.getOrNull()
+                if (restoredStage == AuthStage.VERIFY_SIGN_IN ||
+                    restoredStage == AuthStage.VERIFY_SIGN_UP ||
+                    restoredStage == AuthStage.VERIFY_RESET_PASSWORD
+                ) {
+                    authPendingEmail.value = pending.pendingEmail
+                    authSignUpOtpFallback.value = pending.signUpUsesOtpFallback
+                    authStage.value = restoredStage
+                }
+            }
+        }
+        viewModelScope.launch {
             repository.authSessionFlow.collect { session ->
                 if (session != null) {
                     if (lastSyncedUserId != session.userId) {
@@ -346,7 +360,7 @@ class ClipCashViewModel(
         )
     }.stateIn(
         scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000L),
+        started = SharingStarted.Eagerly,
         initialValue = ClipCashUiState()
     )
 
@@ -355,6 +369,9 @@ class ClipCashViewModel(
     fun setAuthStage(stage: AuthStage) {
         if (stage != AuthStage.RESET_NEW_PASSWORD) {
             pendingResetRecoveryToken = null
+        }
+        if (stage == AuthStage.SIGN_IN || stage == AuthStage.SIGN_UP || stage == AuthStage.FORGOT_PASSWORD) {
+            viewModelScope.launch { repository.clearPendingVerification() }
         }
         authStage.value = stage
         authError.value = null
@@ -399,12 +416,22 @@ class ClipCashViewModel(
                             authPendingEmail.value = res.email
                             authStage.value = AuthStage.VERIFY_SIGN_IN
                             authInfo.value = res.message
+                            repository.savePendingVerification(
+                                AuthStage.VERIFY_SIGN_IN.name,
+                                res.email,
+                                false
+                            )
                         }
                         is SupabaseSignInResult.SignUpConfirmationNeeded -> {
                             authPendingEmail.value = res.email
                             authSignUpOtpFallback.value = false
                             authStage.value = AuthStage.VERIFY_SIGN_UP
                             authInfo.value = res.message
+                            repository.savePendingVerification(
+                                AuthStage.VERIFY_SIGN_UP.name,
+                                res.email,
+                                false
+                            )
                         }
                     }
                 }
@@ -430,6 +457,7 @@ class ClipCashViewModel(
             authInfo.value = null
             repository.verifySignInCode(targetEmail, cleanCode)
                 .onSuccess {
+                    repository.clearPendingVerification()
                     authStage.value = AuthStage.SIGN_IN
                     authPendingEmail.value = ""
                 }
@@ -527,6 +555,11 @@ class ClipCashViewModel(
                         authSignUpOtpFallback.value = res.usesEmailOtpFallback
                         authStage.value = AuthStage.VERIFY_SIGN_UP
                         authInfo.value = res.message
+                        repository.savePendingVerification(
+                            AuthStage.VERIFY_SIGN_UP.name,
+                            res.email,
+                            res.usesEmailOtpFallback
+                        )
                     }
                 }
                 .onFailure {
@@ -551,6 +584,7 @@ class ClipCashViewModel(
             authInfo.value = null
             repository.verifySignUpCode(targetEmail, cleanCode, authSignUpOtpFallback.value)
                 .onSuccess {
+                    repository.clearPendingVerification()
                     authStage.value = AuthStage.SIGN_IN
                     authPendingEmail.value = ""
                     authSignUpOtpFallback.value = false
@@ -597,6 +631,11 @@ class ClipCashViewModel(
                     authPendingEmail.value = cleanEmail
                     authStage.value = AuthStage.VERIFY_RESET_PASSWORD
                     authInfo.value = "Password reset verification code sent to $cleanEmail."
+                    repository.savePendingVerification(
+                        AuthStage.VERIFY_RESET_PASSWORD.name,
+                        cleanEmail,
+                        false
+                    )
                 }
                 .onFailure {
                     authError.value = SupabaseClient.sanitizeUserErrorMessage(it.message)
@@ -621,6 +660,7 @@ class ClipCashViewModel(
             repository.verifyPasswordResetCode(targetEmail, cleanCode)
                 .onSuccess { recoveryToken ->
                     pendingResetRecoveryToken = recoveryToken
+                    repository.clearPendingVerification()
                     authStage.value = AuthStage.RESET_NEW_PASSWORD
                     authInfo.value = "Verification code confirmed! Enter your new password below."
                 }

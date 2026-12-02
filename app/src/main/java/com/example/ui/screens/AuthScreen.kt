@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -59,6 +58,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,8 +66,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -77,6 +77,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.R
 import com.example.data.NetworkMonitor
 import com.example.model.ClipCatalog
@@ -107,12 +109,12 @@ fun AuthScreen(
     onClearMessages: () -> Unit
 ) {
     val isSignUpMode = authState.stage == AuthStage.SIGN_UP
-    var fullName by remember { mutableStateOf("") }
-    var username by remember { mutableStateOf("") }
+    var fullName by rememberSaveable { mutableStateOf("") }
+    var username by rememberSaveable { mutableStateOf("") }
     var selectedNationality by remember { mutableStateOf(defaultNationalityForDeviceLocale()) }
     var showNationalityPicker by remember { mutableStateOf(false) }
-    var phoneNumber by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
+    var phoneNumber by rememberSaveable { mutableStateOf("") }
+    var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
@@ -141,13 +143,22 @@ fun AuthScreen(
                 .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.clipcash_logo),
+            val context = LocalContext.current
+            val logoRequest = remember(context) {
+                ImageRequest.Builder(context)
+                    .data(R.drawable.clipcash_logo)
+                    .size(320, 320)
+                    .crossfade(150)
+                    .build()
+            }
+            AsyncImage(
+                model = logoRequest,
                 contentDescription = "ClipCash Logo",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .size(110.dp)
                     .clip(RoundedCornerShape(26.dp))
+                    .background(Color.White.copy(alpha = 0.08f))
             )
 
             Spacer(Modifier.height(14.dp))

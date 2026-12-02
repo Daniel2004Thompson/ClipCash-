@@ -50,6 +50,21 @@ class ClipCashRepository(
         return formatter.format(Date())
     }
 
+    suspend fun getPendingVerification(): PendingAuthVerification? =
+        sessionStore.getPendingVerification()
+
+    suspend fun savePendingVerification(
+        stageName: String,
+        pendingEmail: String,
+        signUpUsesOtpFallback: Boolean
+    ) {
+        sessionStore.savePendingVerification(stageName, pendingEmail, signUpUsesOtpFallback)
+    }
+
+    suspend fun clearPendingVerification() {
+        sessionStore.clearPendingVerification()
+    }
+
     suspend fun signInWithVerification(email: String, password: String): Result<SupabaseSignInResult> {
         return supabaseClient.signInWithVerification(email, password)
     }

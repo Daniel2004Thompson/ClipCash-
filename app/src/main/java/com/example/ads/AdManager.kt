@@ -140,11 +140,11 @@ class AdManager(
                 foregroundSessionStartedAtMs = clock()
             }
             if (_isInitialized.value) {
-                runOnMain {
-                    if (loadedInterstitial == null && !isLoadingInterstitial) {
+                mainHandler.post {
+                    if (isAppInForeground && loadedInterstitial == null && !isLoadingInterstitial) {
                         preloadInterstitial()
                     }
-                    if (loadedRewarded == null && !isLoadingRewarded) {
+                    if (isAppInForeground && loadedRewarded == null && !isLoadingRewarded) {
                         preloadRewarded()
                     }
                 }

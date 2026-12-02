@@ -1,5 +1,5 @@
 name: Build Debug APK
-run-name: Build Debug APK v9.0.0 (${{ github.ref_name }})
+run-name: Build Debug APK v10.0.0 (${{ github.ref_name }})
 
 on:
   push:
@@ -91,10 +91,21 @@ jobs:
         run: |
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK_PATH" --repo "$GITHUB_REPOSITORY" --clobber
+            if [ -f RELEASE_NOTES.md ]; then
+              gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "ClipCash $TAG" --notes-file RELEASE_NOTES.md
+            fi
           else
-            gh release create "$TAG" "$APK_PATH" \
-              --repo "$GITHUB_REPOSITORY" \
-              --title "ClipCash $TAG" \
-              --notes "Automated APK build for ClipCash $TAG (commit ${GITHUB_SHA::7})." \
-              --target "$GITHUB_REF_NAME"
+            if [ -f RELEASE_NOTES.md ]; then
+              gh release create "$TAG" "$APK_PATH" \
+                --repo "$GITHUB_REPOSITORY" \
+                --title "ClipCash $TAG" \
+                --notes-file RELEASE_NOTES.md \
+                --target "$GITHUB_REF_NAME"
+            else
+              gh release create "$TAG" "$APK_PATH" \
+                --repo "$GITHUB_REPOSITORY" \
+                --title "ClipCash $TAG" \
+                --notes "Automated APK build for ClipCash $TAG (commit ${GITHUB_SHA::7})." \
+                --target "$GITHUB_REF_NAME"
+            fi
           fi
