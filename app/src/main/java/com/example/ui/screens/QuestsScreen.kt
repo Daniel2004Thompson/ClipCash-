@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,7 +29,7 @@ import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SportsEsports
-import androidx.compose.material.icons.filled.Stars
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -46,8 +47,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -149,11 +152,19 @@ private fun BonusQuestsBanner(
     Card(
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+        border = BorderStroke(
+            1.2.dp,
+            Brush.horizontalGradient(
+                listOf(
+                    Color(0xFF39FFAD).copy(alpha = 0.45f),
+                    Color(0xFF56B4FF).copy(alpha = 0.55f)
+                )
+            )
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .height(114.dp)
+            .height(118.dp)
             .clip(RoundedCornerShape(22.dp))
             .clickable(onClick = onClick)
             .testTag("bonus_quests_banner")
@@ -166,16 +177,15 @@ private fun BonusQuestsBanner(
                 modifier = Modifier.fillMaxSize()
             )
 
-            // Deepen the right side subtly so white banner copy stays sharp on 1080p screens.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.horizontalGradient(
                             0.0f to Color.Transparent,
-                            0.42f to Color.Transparent,
-                            0.72f to Color(0xFF0077FF).copy(alpha = 0.22f),
-                            1.0f to Color(0xFF0048E8).copy(alpha = 0.45f)
+                            0.38f to Color.Transparent,
+                            0.70f to Color(0xFF0077FF).copy(alpha = 0.24f),
+                            1.0f to Color(0xFF0047E6).copy(alpha = 0.48f)
                         )
                     )
             )
@@ -246,13 +256,13 @@ private fun QuestSegmentedTabs(
         border = BorderStroke(1.dp, Color(0xFF1D3566)),
         modifier = Modifier
             .fillMaxWidth()
-            .height(48.dp)
+            .height(46.dp)
             .testTag("quests_segmented_tabs")
     ) {
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(4.dp),
+                .padding(3.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             tabs.forEachIndexed { index, tab ->
@@ -272,7 +282,7 @@ private fun QuestSegmentedTabs(
                                             listOf(Color(0xFF0A8553), Color(0xFF15C874))
                                         )
                                     )
-                                    .border(1.2.dp, CashEmerald, CircleShape)
+                                    .border(1.5.dp, Color(0xFF24F38E), CircleShape)
                             } else {
                                 Modifier
                             }
@@ -320,7 +330,7 @@ private fun QuestCard(
                     listOf(Color(0xFF0D2047), Color(0xFF081533))
                 )
             )
-            .border(1.dp, Color(0xFF1E3970), RoundedCornerShape(20.dp))
+            .border(1.dp, Color(0xFF1E3B75), RoundedCornerShape(20.dp))
     ) {
         Column(
             modifier = Modifier
@@ -535,7 +545,7 @@ private fun QuestIconTile(questId: String) {
                     modifier = Modifier
                         .size(width = 34.dp, height = 25.dp)
                         .clip(RoundedCornerShape(7.dp))
-                        .background(Color.White.copy(alpha = 0.92f)),
+                        .background(Color.White.copy(alpha = 0.94f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -563,12 +573,49 @@ private fun QuestIconTile(questId: String) {
                 )
             }
             else -> {
-                Icon(
-                    imageVector = Icons.Filled.Stars,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(34.dp)
-                )
+                // Overlapping twin gold coins with a star emblem matching Gold Collector.
+                Box(
+                    modifier = Modifier.size(40.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val backCenter = Offset(size.width * 0.62f, size.height * 0.44f)
+                        val frontCenter = Offset(size.width * 0.42f, size.height * 0.54f)
+                        val r = size.minDimension * 0.30f
+
+                        drawCircle(
+                            brush = Brush.verticalGradient(listOf(Color(0xFFFFEC75), Color(0xFFFFA800))),
+                            radius = r,
+                            center = backCenter
+                        )
+                        drawCircle(
+                            color = Color(0xFFFFF8BD),
+                            radius = r,
+                            center = backCenter,
+                            style = Stroke(width = 2.dp.toPx())
+                        )
+
+                        drawCircle(
+                            brush = Brush.verticalGradient(listOf(Color(0xFFFFF08A), Color(0xFFFF9E00))),
+                            radius = r * 1.06f,
+                            center = frontCenter
+                        )
+                        drawCircle(
+                            color = Color(0xFFFFFBE0),
+                            radius = r * 1.06f,
+                            center = frontCenter,
+                            style = Stroke(width = 2.dp.toPx())
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Filled.Star,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier
+                            .padding(end = 6.dp, top = 3.dp)
+                            .size(15.dp)
+                    )
+                }
             }
         }
     }
