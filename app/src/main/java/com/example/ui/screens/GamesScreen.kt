@@ -63,9 +63,9 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -75,6 +75,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.R
 import com.example.ui.components.CoinBadge
 import androidx.compose.foundation.BorderStroke
@@ -159,8 +161,15 @@ fun GamesScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.clipcash_logo),
+                    val arcadeLogoContext = LocalContext.current
+                    val arcadeLogoRequest = remember(arcadeLogoContext) {
+                        ImageRequest.Builder(arcadeLogoContext)
+                            .data(R.drawable.clipcash_logo)
+                            .size(192, 192)
+                            .build()
+                    }
+                    AsyncImage(
+                        model = arcadeLogoRequest,
                         contentDescription = "ClipCash Arcade",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier

@@ -109,7 +109,8 @@ data class ClipCashUiState(
     val isFreeSpinAvailable: Boolean = true,
     val feedbackBanner: RewardFeedback? = null,
     val errorMessage: String? = null,
-    val isOnline: Boolean = true
+    val isOnline: Boolean = true,
+    val isHydrated: Boolean = false
 )
 
 private data class FeedSearchState(
@@ -356,7 +357,8 @@ class ClipCashViewModel(
             isFreeSpinAvailable = wallet.lastFreeSpinDate != today,
             feedbackBanner = banner,
             errorMessage = err,
-            isOnline = online
+            isOnline = online,
+            isHydrated = true
         )
     }.stateIn(
         scope = viewModelScope,
@@ -1324,7 +1326,7 @@ class ClipCashViewModel(
                 val app = checkNotNull(this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY])
                 val clipCashApp = app as? ClipCashApp
                 val db = ClipCashDatabase.getInstance(app)
-                val sessionStore = SupabaseSessionStore(app)
+                val sessionStore = clipCashApp?.sessionStore ?: SupabaseSessionStore(app)
                 val networkMonitor = clipCashApp?.networkMonitor ?: NetworkMonitor(app)
                 val supabaseClient = SupabaseClient(sessionStore, networkMonitor)
                 val coinRepository = clipCashApp?.coinRepository ?: DataStoreCoinRepository(app)

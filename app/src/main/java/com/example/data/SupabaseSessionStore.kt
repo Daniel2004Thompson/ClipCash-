@@ -34,6 +34,11 @@ data class PendingAuthVerification(
 )
 
 class SupabaseSessionStore(private val context: Context) {
+    private val appContext = context.applicationContext
+    private val fastPrefs by lazy {
+        appContext.getSharedPreferences(FAST_BOOT_PREFS, Context.MODE_PRIVATE)
+    }
+
     private val keyAccessToken = stringPreferencesKey("access_token")
     private val keyRefreshToken = stringPreferencesKey("refresh_token")
     private val keyUserId = stringPreferencesKey("user_id")
@@ -48,12 +53,22 @@ class SupabaseSessionStore(private val context: Context) {
     private val keyPendingOtpFallback = booleanPreferencesKey("pending_auth_otp_fallback")
     private val keyPendingSavedAtMs = longPreferencesKey("pending_auth_saved_at_ms")
 
+    fun hasFastCachedSession(): Boolean = fastPrefs.getBoolean(KEY_FAST_SIGNED_IN, false)
+
+    private fun setFastCachedSession(signedIn: Boolean) {
+        if (fastPrefs.getBoolean(KEY_FAST_SIGNED_IN, !signedIn) != signedIn) {
+            fastPrefs.edit().putBoolean(KEY_FAST_SIGNED_IN, signedIn).apply()
+        }
+    }
+
     val sessionFlow: Flow<SupabaseSession?> = context.supabaseAuthStore.data.map { prefs ->
         val token = prefs[keyAccessToken]
         val uid = prefs[keyUserId]
         if (token.isNullOrBlank() || uid.isNullOrBlank()) {
+            setFastCachedSession(false)
             null
         } else {
+            setFastCachedSession(true)
             SupabaseSession(
                 accessToken = token,
                 refreshToken = prefs[keyRefreshToken].orEmpty(),
@@ -70,6 +85,7 @@ class SupabaseSessionStore(private val context: Context) {
     suspend fun getSession(): SupabaseSession? = sessionFlow.first()
 
     suspend fun saveSession(session: SupabaseSession) {
+        setFastCachedSession(true)
         context.supabaseAuthStore.edit { prefs ->
             prefs[keyAccessToken] = session.accessToken
             prefs[keyRefreshToken] = session.refreshToken
@@ -126,10 +142,13 @@ class SupabaseSessionStore(private val context: Context) {
     }
 
     suspend fun clearSession() {
+        setFastCachedSession(false)
         context.supabaseAuthStore.edit { it.clear() }
     }
 
     private companion object {
         const val PENDING_AUTH_TTL_MS = 30 * 60_000L
+        const val FAST_BOOT_PREFS = "clipcash_fast_boot"
+        const val KEY_FAST_SIGNED_IN = "signed_in"
     }
 }

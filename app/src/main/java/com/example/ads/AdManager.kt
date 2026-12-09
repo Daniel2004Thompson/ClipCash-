@@ -41,9 +41,13 @@ import com.unity3d.ads.UnityAdsError
 import com.unity3d.services.banners.BannerErrorInfo
 import com.unity3d.services.banners.BannerView
 import com.unity3d.services.banners.UnityBannerSize
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 class AdManager(
     private val clock: () -> Long = { System.currentTimeMillis() }
@@ -90,6 +94,8 @@ class AdManager(
     private var isLoadingRewarded = false
     private var retryRewardedRunnable: Runnable? = null
 
+    private val initScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
     fun initialize(context: Context, hasUserConsent: Boolean = true) {
         if (initStarted) return
         synchronized(this) {
@@ -98,38 +104,44 @@ class AdManager(
         }
 
         val appContext = context.applicationContext
-        runCatching {
-            // General audience (not child-directed): configure user privacy consent before initialization.
-            @Suppress("DEPRECATION")
-            UnityAds.userConsent = hasUserConsent
-            @Suppress("DEPRECATION")
-            UnityAds.userOptOut = !hasUserConsent
-            @Suppress("DEPRECATION")
-            UnityAds.nonBehavioral = false
-
-            val config = InitializationConfiguration.Builder(UNITY_GAME_ID)
-                .withContext(appContext)
-                .withTestMode(UNITY_TEST_MODE)
-                .withLogLevel(LogLevel.INFO)
-                .build()
-
-            UnityAds.initialize(config, InitializationListener { error ->
-                runOnMain {
-                    if (error == null) {
-                        _isInitialized.value = true
-                        preloadInterstitial()
-                        preloadRewarded()
-                    } else {
-                        _isInitialized.value = false
-                        initStarted = false
-                        Log.w(TAG, "Unity Ads init failed (${error.code}): ${error.message}")
-                    }
+        initScope.launch {
+            runCatching {
+                runCatching {
+                    com.unity3d.services.core.configuration.AdsSdkInitializer().create(appContext)
                 }
-            })
-        }.onFailure { throwable ->
-            initStarted = false
-            _isInitialized.value = false
-            Log.w(TAG, "Unity Ads init threw exception", throwable)
+
+                // General audience (not child-directed): configure user privacy consent before initialization.
+                @Suppress("DEPRECATION")
+                UnityAds.userConsent = hasUserConsent
+                @Suppress("DEPRECATION")
+                UnityAds.userOptOut = !hasUserConsent
+                @Suppress("DEPRECATION")
+                UnityAds.nonBehavioral = false
+
+                val config = InitializationConfiguration.Builder(UNITY_GAME_ID)
+                    .withContext(appContext)
+                    .withTestMode(UNITY_TEST_MODE)
+                    .withLogLevel(LogLevel.INFO)
+                    .build()
+
+                UnityAds.initialize(config, InitializationListener { error ->
+                    runOnMain {
+                        if (error == null) {
+                            _isInitialized.value = true
+                            preloadInterstitial()
+                            preloadRewarded()
+                        } else {
+                            _isInitialized.value = false
+                            initStarted = false
+                            Log.w(TAG, "Unity Ads init failed (${error.code}): ${error.message}")
+                        }
+                    }
+                })
+            }.onFailure { throwable ->
+                initStarted = false
+                _isInitialized.value = false
+                Log.w(TAG, "Unity Ads init threw exception", throwable)
+            }
         }
     }
 

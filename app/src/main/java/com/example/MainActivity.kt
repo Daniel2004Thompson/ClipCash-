@@ -160,7 +160,10 @@ fun ClipCashRoot(
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
-    val adManager = remember(context) { (context.applicationContext as ClipCashApp).adManager }
+    val app = remember(context) { context.applicationContext as ClipCashApp }
+    val adManager = remember(app) { app.adManager }
+    val fastSignedIn = remember(app) { app.sessionStore.hasFastCachedSession() }
+    val initialStartRoute = remember(fastSignedIn) { if (fastSignedIn) ROUTE_MAIN else ROUTE_SPLASH }
     val isRewardedAdLoaded by adManager.isRewardedLoaded.collectAsStateWithLifecycle()
     val isShowingFullscreenAd by adManager.isShowingFullscreenAdState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -175,19 +178,20 @@ fun ClipCashRoot(
     var bonusBundleError by remember { mutableStateOf<String?>(null) }
     var lastBonusOfferAnchorMs by rememberSaveable { mutableLongStateOf(0L) }
 
-    // Initialize Unity Ads after the first UI frame renders so app startup is instantaneous.
+    // Initialize Unity Ads well after the first UI frames so app cold-open finishes in 1-2s.
     LaunchedEffect(adManager, context) {
         withFrameNanos { }
-        delay(300L)
+        withFrameNanos { }
+        delay(2200L)
         adManager.initialize(context.applicationContext, hasUserConsent = true)
     }
 
-    // If the OS recreated the process while checking email for a verification code, return directly to verification.
-    LaunchedEffect(uiState.auth.stage, currentRoute) {
+    // Returning signed-in users or pending email verification go straight into the main experience.
+    LaunchedEffect(uiState.auth.stage, uiState.auth.session?.userId, currentRoute) {
         val isPendingVerification = uiState.auth.stage == AuthStage.VERIFY_SIGN_IN ||
             uiState.auth.stage == AuthStage.VERIFY_SIGN_UP ||
             uiState.auth.stage == AuthStage.VERIFY_RESET_PASSWORD
-        if (currentRoute == ROUTE_SPLASH && isPendingVerification) {
+        if (currentRoute == ROUTE_SPLASH && (uiState.auth.session != null || isPendingVerification)) {
             navController.navigate(ROUTE_MAIN) {
                 popUpTo(ROUTE_SPLASH) { inclusive = true }
             }
@@ -288,7 +292,7 @@ fun ClipCashRoot(
 
     NavHost(
         navController = navController,
-        startDestination = ROUTE_SPLASH
+        startDestination = initialStartRoute
     ) {
         composable(ROUTE_SPLASH) {
             SplashScreen(
@@ -302,7 +306,13 @@ fun ClipCashRoot(
 
         composable(ROUTE_MAIN) {
             val session = uiState.auth.session
-            if (session == null) {
+            if (session == null && !uiState.isHydrated && fastSignedIn) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(DarkMidnight)
+                )
+            } else if (session == null) {
                 AuthScreen(
                     authState = uiState.auth,
                     onStageChange = viewModel::setAuthStage,

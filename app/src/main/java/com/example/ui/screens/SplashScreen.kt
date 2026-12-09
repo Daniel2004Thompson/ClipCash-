@@ -94,7 +94,7 @@ fun SplashScreen(
                     ImageRequest.Builder(context)
                         .data(R.drawable.clipcash_splash_hero)
                         .size(720, 1200)
-                        .crossfade(150)
+                        .crossfade(false)
                         .build()
                 }
                 AsyncImage(

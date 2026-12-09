@@ -40,8 +40,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -49,6 +49,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.R
 import com.example.ui.theme.BrightGold
 import com.example.ui.theme.CashEmerald
@@ -87,8 +89,15 @@ fun ClipCashTopBar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.clipcash_logo),
+                    val logoContext = LocalContext.current
+                    val logoRequest = androidx.compose.runtime.remember(logoContext) {
+                        ImageRequest.Builder(logoContext)
+                            .data(R.drawable.clipcash_logo)
+                            .size(160, 160)
+                            .build()
+                    }
+                    AsyncImage(
+                        model = logoRequest,
                         contentDescription = "ClipCash Logo",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
