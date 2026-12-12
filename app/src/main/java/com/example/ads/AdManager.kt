@@ -48,6 +48,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class AdManager(
     private val clock: () -> Long = { System.currentTimeMillis() }
@@ -110,33 +111,35 @@ class AdManager(
                     com.unity3d.services.core.configuration.AdsSdkInitializer().create(appContext)
                 }
 
-                // General audience (not child-directed): configure user privacy consent before initialization.
-                @Suppress("DEPRECATION")
-                UnityAds.userConsent = hasUserConsent
-                @Suppress("DEPRECATION")
-                UnityAds.userOptOut = !hasUserConsent
-                @Suppress("DEPRECATION")
-                UnityAds.nonBehavioral = false
+                withContext(Dispatchers.Main) {
+                    // General audience (not child-directed): configure user privacy consent before initialization.
+                    @Suppress("DEPRECATION")
+                    UnityAds.userConsent = hasUserConsent
+                    @Suppress("DEPRECATION")
+                    UnityAds.userOptOut = !hasUserConsent
+                    @Suppress("DEPRECATION")
+                    UnityAds.nonBehavioral = false
 
-                val config = InitializationConfiguration.Builder(UNITY_GAME_ID)
-                    .withContext(appContext)
-                    .withTestMode(UNITY_TEST_MODE)
-                    .withLogLevel(LogLevel.INFO)
-                    .build()
+                    val config = InitializationConfiguration.Builder(UNITY_GAME_ID)
+                        .withContext(appContext)
+                        .withTestMode(UNITY_TEST_MODE)
+                        .withLogLevel(LogLevel.INFO)
+                        .build()
 
-                UnityAds.initialize(config, InitializationListener { error ->
-                    runOnMain {
-                        if (error == null) {
-                            _isInitialized.value = true
-                            preloadInterstitial()
-                            preloadRewarded()
-                        } else {
-                            _isInitialized.value = false
-                            initStarted = false
-                            Log.w(TAG, "Unity Ads init failed (${error.code}): ${error.message}")
+                    UnityAds.initialize(config, InitializationListener { error ->
+                        runOnMain {
+                            if (error == null) {
+                                _isInitialized.value = true
+                                preloadInterstitial()
+                                preloadRewarded()
+                            } else {
+                                _isInitialized.value = false
+                                initStarted = false
+                                Log.w(TAG, "Unity Ads init failed (${error.code}): ${error.message}")
+                            }
                         }
-                    }
-                })
+                    })
+                }
             }.onFailure { throwable ->
                 initStarted = false
                 _isInitialized.value = false

@@ -306,13 +306,7 @@ fun ClipCashRoot(
 
         composable(ROUTE_MAIN) {
             val session = uiState.auth.session
-            if (session == null && !uiState.isHydrated && fastSignedIn) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(DarkMidnight)
-                )
-            } else if (session == null) {
+            if (session == null && (uiState.isHydrated || !fastSignedIn)) {
                 AuthScreen(
                     authState = uiState.auth,
                     onStageChange = viewModel::setAuthStage,

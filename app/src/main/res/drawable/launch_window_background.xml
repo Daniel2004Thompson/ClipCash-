@@ -3,8 +3,8 @@
     android:shape="rectangle">
     <gradient
         android:angle="270"
-        android:startColor="#FF0D3B8C"
-        android:centerColor="#FF091124"
-        android:endColor="#FF062C22"
+        android:startColor="#FF00A8F3"
+        android:centerColor="#FF0270E9"
+        android:endColor="#FF106BFF"
         android:type="linear" />
 </shape>

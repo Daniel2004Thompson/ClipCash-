@@ -8,4 +8,5 @@
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
     <color name="clipcash_midnight">#FF091124</color>
+    <color name="clipcash_launch_blue">#FF0270E9</color>
 </resources>

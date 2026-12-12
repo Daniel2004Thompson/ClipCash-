@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.ClipCash" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@drawable/launch_window_background</item>
+        <item name="android:colorBackground">@color/clipcash_launch_blue</item>
+        <item name="android:windowSplashScreenBackground">@color/clipcash_launch_blue</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_round</item>
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
+</resources>
