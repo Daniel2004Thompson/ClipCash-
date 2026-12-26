@@ -129,6 +129,11 @@ enum class MainTab(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            splashScreen.setOnExitAnimationListener { splashScreenView ->
+                splashScreenView.remove()
+            }
+        }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
@@ -163,7 +168,6 @@ fun ClipCashRoot(
     val app = remember(context) { context.applicationContext as ClipCashApp }
     val adManager = remember(app) { app.adManager }
     val fastSignedIn = remember(app) { app.sessionStore.hasFastCachedSession() }
-    val initialStartRoute = remember(fastSignedIn) { if (fastSignedIn) ROUTE_MAIN else ROUTE_SPLASH }
     val isRewardedAdLoaded by adManager.isRewardedLoaded.collectAsStateWithLifecycle()
     val isShowingFullscreenAd by adManager.isShowingFullscreenAdState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -186,12 +190,12 @@ fun ClipCashRoot(
         adManager.initialize(context.applicationContext, hasUserConsent = true)
     }
 
-    // Returning signed-in users or pending email verification go straight into the main experience.
-    LaunchedEffect(uiState.auth.stage, uiState.auth.session?.userId, currentRoute) {
+    // If the OS recreated the process while checking email for a verification code, return directly to verification.
+    LaunchedEffect(uiState.auth.stage, currentRoute) {
         val isPendingVerification = uiState.auth.stage == AuthStage.VERIFY_SIGN_IN ||
             uiState.auth.stage == AuthStage.VERIFY_SIGN_UP ||
             uiState.auth.stage == AuthStage.VERIFY_RESET_PASSWORD
-        if (currentRoute == ROUTE_SPLASH && (uiState.auth.session != null || isPendingVerification)) {
+        if (currentRoute == ROUTE_SPLASH && isPendingVerification) {
             navController.navigate(ROUTE_MAIN) {
                 popUpTo(ROUTE_SPLASH) { inclusive = true }
             }
@@ -292,7 +296,7 @@ fun ClipCashRoot(
 
     NavHost(
         navController = navController,
-        startDestination = initialStartRoute
+        startDestination = ROUTE_SPLASH
     ) {
         composable(ROUTE_SPLASH) {
             SplashScreen(

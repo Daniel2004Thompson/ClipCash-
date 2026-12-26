@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -41,13 +42,11 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import com.example.R
 import com.example.ui.theme.CashEmerald
 import com.example.ui.theme.DeepEmerald
@@ -89,16 +88,8 @@ fun SplashScreen(
                     .statusBarsPadding(),
                 contentAlignment = Alignment.BottomCenter
             ) {
-                val context = LocalContext.current
-                val heroRequest = androidx.compose.runtime.remember(context) {
-                    ImageRequest.Builder(context)
-                        .data(R.drawable.clipcash_splash_hero)
-                        .size(720, 1200)
-                        .crossfade(false)
-                        .build()
-                }
-                AsyncImage(
-                    model = heroRequest,
+                Image(
+                    painter = painterResource(id = R.drawable.clipcash_splash_hero),
                     contentDescription = "ClipCash Splash Illustration",
                     contentScale = ContentScale.Crop,
                     alignment = Alignment.TopCenter,
